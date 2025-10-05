@@ -16,6 +16,8 @@ import { Skeleton } from "../ui/skeleton";
 
 export function MembersClient() {
   const firestore = useFirestore();
+  const { toast } = useToast();
+
   const membersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, "membros"), orderBy("nome", "asc"));
@@ -24,7 +26,6 @@ export function MembersClient() {
   const { data: members, isLoading, error } = useCollection<Member>(membersQuery);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const { toast } = useToast();
   
   const handleAdd = () => {
     setSelectedMember(null);
@@ -42,6 +43,12 @@ export function MembersClient() {
     });
     setIsDialogOpen(false);
   }
+  
+  const tableColumns = useMemoFirebase(() => {
+    if (!firestore) return [];
+    return columns({ onEdit: handleEdit, firestore });
+  }, [firestore]);
+
 
   if(isLoading) {
     return (
@@ -67,7 +74,7 @@ export function MembersClient() {
         </Button>
       </div>
       <DataTable 
-        columns={columns({ onEdit: handleEdit })} 
+        columns={tableColumns} 
         data={members || []} 
       />
       <MemberDialog

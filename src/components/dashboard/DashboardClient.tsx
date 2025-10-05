@@ -26,7 +26,7 @@ export function DashboardClient() {
   const { data: latestReports, isLoading } = useCollection<Report>(reportsQuery);
 
   const stats = useMemo(() => {
-    if (isLoading || !latestReports || latestReports.length === 0) {
+    if (!latestReports || latestReports.length === 0) {
       return {
         qtdPessoas: 0,
         qtdVisitantes: 0,
@@ -45,7 +45,7 @@ export function DashboardClient() {
         .toDate()
         .toLocaleDateString("pt-BR")}`,
     };
-  }, [latestReports, isLoading]);
+  }, [latestReports]);
   
   const StatLinkCard = ({ href, ...props }: React.ComponentProps<typeof StatCard> & { href: string }) => (
     <Link href={href}>

@@ -27,16 +27,15 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { useFirestore } from "@/firebase";
-import { doc, updateDoc, deleteDoc } from "firebase/firestore";
+import { doc, updateDoc, deleteDoc, Firestore } from "firebase/firestore";
 
 interface ColumnsProps {
     onEdit: (member: Member) => void;
+    firestore: Firestore;
 }
 
-export const columns = ({ onEdit }: ColumnsProps): ColumnDef<Member>[] => {
+export const columns = ({ onEdit, firestore }: ColumnsProps): ColumnDef<Member>[] => {
   const { toast } = useToast();
-  const firestore = useFirestore();
 
   const handleStatusChange = async (member: Member, checked: boolean) => {
     try {
