@@ -1,0 +1,108 @@
+/**
+ * @fileOverview Firestore Security Rules for the Igreja Sábado Report application.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model for member data and a collaborative model for managing reports.  It prioritizes data consistency and avoids complex queries in security rules.
+ *
+ * Data Structure:
+ * - /membros/{membroId}: Stores individual member data. Each member can only manage their own data.
+ * - /relatorios_sabado/{relatorioSabadoId}: Stores reports for Saturday services. Anyone can read reports, but only owners (responsible members) can modify or delete them.
+ * - /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}: Stores reminders for specific reports. Only the report owners can manage reminders.
+ *
+ * Key Security Decisions:
+ * - Members can only read/write their own member document.
+ * - Anyone can read the reports.
+ * - Only the responsible members for a report can create, update, or delete the report.
+ * - Lembretes are secured via their parent `relatorios_sabado` document's ownership.
+ * - User listing is disallowed for privacy.
+ *
+ * Denormalization for Authorization:
+ * - The `RelatorioSabado` documents denormalize the responsible member IDs (responsavelSanteId, etc.) directly onto the document. This avoids needing to perform `get()` calls to a separate `membros` collection to check the user's role.
+ * - The `Lembrete` documents denormalize the `relatorioSabadoId` to link to the parent report.
+ *
+ * Structural Segregation:
+ * - Private member data is stored in `/membros/{membroId}`, while potentially more public report data is stored in `/relatorios_sabado/{relatorioSabadoId}`.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Secures individual member documents, allowing only the member themselves to read and write their own data.
+     * @path /membros/{membroId}
+     * @allow (get, create, update, delete) - User with UID "user_abc" can read, create, update, or delete the document at /membros/user_abc if they are authenticated.
+     * @deny (get, create, update, delete) - User with UID "user_def" cannot read, create, update, or delete the document at /membros/user_abc.
+     * @principle Enforces document ownership for all operations.
+     */
+    match /membros/{membroId} {
+      allow get: if isSignedIn() && isOwner(membroId);
+      allow list: if false; // Listing members is not allowed for privacy.
+      allow create: if isSignedIn() && isOwner(membroId);
+      allow update: if isSignedIn() && isExistingOwner(membroId);
+      allow delete: if isSignedIn() && isExistingOwner(membroId);
+    }
+
+    /**
+     * @description Secures Saturday service reports, allowing public read access but restricting write access to the responsible members.
+     * @path /relatorios_sabado/{relatorioSabadoId}
+     * @allow (get, list) - Any user (or unauthenticated user) can read/list reports.
+     * @allow (create) - User with UID "user_abc" can create a report if they are the responsible member.
+     * @allow (update, delete) - User with UID "user_abc" can update/delete a report if they are one of the responsible members and the report exists.
+     * @deny (create) - User with UID "user_def" cannot create a report with "responsavelSanteId" set to "user_abc".
+     * @deny (update, delete) - User with UID "user_def" cannot update/delete a report where "responsavelSanteId", "responsavelHistoireId", "responsavelEcoleSabbatId" and "responsavelPredicationId" are not "user_def".
+     * @principle Allows public read access with owner-only writes, enforcing that the ownership field matches the authenticated user's ID.
+     */
+    match /relatorios_sabado/{relatorioSabadoId} {
+      allow get, list: if true;
+
+      allow create: if isSignedIn() && (request.resource.data.responsavelSanteId == request.auth.uid || request.resource.data.responsavelHistoireId == request.auth.uid || request.resource.data.responsavelEcoleSabbatId == request.auth.uid || request.resource.data.responsavelPredicationId == request.auth.uid);
+      allow update: if isSignedIn() && isExistingReportOwner(request.auth.uid, resource.data);
+      allow delete: if isSignedIn() && isExistingReportOwner(request.auth.uid, resource.data);
+    }
+
+    /**
+     * @description Secures reminders associated with Saturday service reports, restricting access to the owners of the parent report.
+     * @path /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}
+     * @allow (get, list) - User can read/list the reminders if they are owners of the parent report.
+     * @allow (create) - User can create a reminder if they are owners of the parent report.
+     * @allow (update, delete) - User can update/delete a reminder if they are owners of the parent report and the reminder exists.
+     * @deny (get, list, create, update, delete) - User cannot read/list/create/update/delete the reminders if they are not owners of the parent report.
+     * @principle Enforces ownership based on the parent report's ownership for all operations.
+     */
+    match /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId} {
+      allow get: if isSignedIn() && isReportOwner(request.auth.uid, relatorioSabadoId);
+      allow list: if isSignedIn() && isReportOwner(request.auth.uid, relatorioSabadoId);
+      allow create: if isSignedIn() && isReportOwner(request.auth.uid, relatorioSabadoId);
+      allow update: if isSignedIn() && isExistingReportOwnerForSubcollection(request.auth.uid, relatorioSabadoId);
+      allow delete: if isSignedIn() && isExistingReportOwnerForSubcollection(request.auth.uid, relatorioSabadoId);
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+    }
+
+    function isReportOwner(userId, relatorioSabadoId) {
+        return get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelSanteId == userId
+        || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelHistoireId == userId
+        || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelEcoleSabbatId == userId
+        || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelPredicationId == userId;
+    }
+
+    function isExistingReportOwner(userId, reportData) {
+      return resource != null && (reportData.responsavelSanteId == userId || reportData.responsavelHistoireId == userId || reportData.responsavelEcoleSabbatId == userId || reportData.responsavelPredicationId == userId);
+    }
+
+    function isExistingReportOwnerForSubcollection(userId, relatorioSabadoId) {
+      return resource != null && isReportOwner(userId, relatorioSabadoId);
+    }
+  }
+}

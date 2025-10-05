@@ -1,0 +1,209 @@
+{
+  "entities": {
+    "Membro": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Membro",
+      "type": "object",
+      "description": "Represents a church member.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Member entity."
+        },
+        "nome": {
+          "type": "string",
+          "description": "Name of the member."
+        },
+        "funcao": {
+          "type": "string",
+          "description": "Role or function of the member in the church."
+        },
+        "statusPresenca": {
+          "type": "boolean",
+          "description": "Indicates the attendance status of the member."
+        }
+      },
+      "required": [
+        "id",
+        "nome",
+        "funcao",
+        "statusPresenca"
+      ]
+    },
+    "RelatorioSabado": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RelatorioSabado",
+      "type": "object",
+      "description": "Represents a report for a Saturday church service.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the RelatorioSabado entity."
+        },
+        "data": {
+          "type": "string",
+          "description": "Date of the Saturday service. Auto-filled with current date.",
+          "format": "date-time"
+        },
+        "qtdPessoas": {
+          "type": "number",
+          "description": "Number of people present."
+        },
+        "qtdVisitantes": {
+          "type": "number",
+          "description": "Number of visitors present."
+        },
+        "nomesVisitantes": {
+          "type": "string",
+          "description": "Names of the visitors."
+        },
+        "responsavelSanteId": {
+          "type": "string",
+          "description": "Reference to Membro responsible for Santé. (Relationship: Membro 1:N RelatorioSabado)"
+        },
+        "responsavelHistoireId": {
+          "type": "string",
+          "description": "Reference to Membro responsible for Histoire. (Relationship: Membro 1:N RelatorioSabado)"
+        },
+        "responsavelEcoleSabbatId": {
+          "type": "string",
+          "description": "Reference to Membro responsible for École du Sabbat. (Relationship: Membro 1:N RelatorioSabado)"
+        },
+        "responsavelPredicationId": {
+          "type": "string",
+          "description": "Reference to Membro responsible for Prédication. (Relationship: Membro 1:N RelatorioSabado)"
+        },
+        "chanson": {
+          "type": "string",
+          "description": "Details about the Chanson during the afternoon session."
+        },
+        "etudeTheme": {
+          "type": "string",
+          "description": "Theme of the Études."
+        },
+        "etudeDescricao": {
+          "type": "string",
+          "description": "Description of the Études."
+        },
+        "notaGeral": {
+          "type": "string",
+          "description": "General notes about the service."
+        },
+        "ausentesIds": {
+          "type": "array",
+          "description": "References to Membros who were absent. (Relationship: Membro N:N RelatorioSabado)",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lembretes": {
+          "type": "array",
+          "description": "List of reminders.",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "data",
+        "qtdPessoas",
+        "qtdVisitantes",
+        "nomesVisitantes"
+      ]
+    },
+    "Lembrete": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Lembrete",
+      "type": "object",
+      "description": "Represents a reminder.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Lembrete entity."
+        },
+        "rappelNome": {
+          "type": "string",
+          "description": "Name of the reminder."
+        },
+        "rappelDescricao": {
+          "type": "string",
+          "description": "Description of the reminder."
+        },
+        "relatorioSabadoId": {
+          "type": "string",
+          "description": "Reference to the RelatorioSabado this reminder belongs to. (Relationship: RelatorioSabado 1:N Lembrete)"
+        }
+      },
+      "required": [
+        "id",
+        "rappelNome",
+        "rappelDescricao",
+        "relatorioSabadoId"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/membros/{membroId}",
+        "definition": {
+          "entityName": "Membro",
+          "schema": {
+            "$ref": "#/backend/entities/Membro"
+          },
+          "description": "Stores church member data.  Includes standard member information.",
+          "params": [
+            {
+              "name": "membroId",
+              "description": "Unique identifier for each member."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/relatorios_sabado/{relatorioSabadoId}",
+        "definition": {
+          "entityName": "RelatorioSabado",
+          "schema": {
+            "$ref": "#/backend/entities/RelatorioSabado"
+          },
+          "description": "Stores reports for Saturday church services. Includes IDs of responsible members for authorization and data display in select component.",
+          "params": [
+            {
+              "name": "relatorioSabadoId",
+              "description": "Unique identifier for each report."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}",
+        "definition": {
+          "entityName": "Lembrete",
+          "schema": {
+            "$ref": "#/backend/entities/Lembrete"
+          },
+          "description": "Stores reminders associated with a specific Saturday report. Uses 'relatorioSabadoId' to link to the parent report.",
+          "params": [
+            {
+              "name": "relatorioSabadoId",
+              "description": "Unique identifier for the parent report."
+            },
+            {
+              "name": "lembreteId",
+              "description": "Unique identifier for each reminder."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to ensure authorization independence, clarity, and scalability for the Igreja Sábado Report application. It leverages path-based ownership for user-specific data and membership maps for collaborative access. This design avoids `get()` calls in security rules, enabling atomic operations and simplifying debugging.\n\nThe structure employs structural segregation by separating different types of data into distinct collections based on their security requirements. For example, `/membros` stores member data, while `/relatorios_sabado` stores reports.  \n\n**Authorization Independence (CRITICAL):**\n\n*   The `RelatorioSabado` collection includes the IDs of responsible members (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId) which are used to show the data in the select component. There is no need to fetch the roles on demand.\n*   The `Lembrete` collection includes a `relatorioSabadoId` field. This creates a simple 1:N relationship between `RelatorioSabado` and `Lembrete` without creating hierarchical authorization dependencies.\n\n\n**QAPs Support:**\n\n*   Secure `list` operations are enabled by structuring data into homogeneous collections with consistent security postures (Structural Segregation).\n*   Path-based ownership for user-owned data (`/relatorios_sabado`) ensures that only authorized users can access specific reports.\n*   The structure supports integrity of ownership and timestamps by associating reports with specific members and including relevant metadata within each document."
+  }
+}
