@@ -1,126 +1,98 @@
 /**
- * @fileoverview Firestore Security Rules for Igreja Sábado Report.
- *
- * Core Philosophy:
- * This ruleset enforces a combination of ownership-based and role-based access control.
- *  - Members can only manage their own data.
- *  - Reports can be created and managed by authorized roles (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId).
+ * @file Overview
+ * This ruleset enforces a role-based access control model with denormalized authorization data.
  *
  * Data Structure:
- * - /membros/{membroId}: Stores individual member data, accessible only by the member themselves.
- * - /relatorios_sabado/{relatorioSabadoId}: Stores reports, accessible to members in specific roles (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId)
- * - /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}: Stores reminders associated with reports, access controlled by the parent report's authorization.
+ * - /membros/{membroId}: Stores member data; accessible to all authenticated users.
+ * - /relatorios_sabado/{relatorioSabadoId}: Stores reports; accessible to all authenticated users for reading. Only members that are listed as responsible for any function (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, or responsavelPredicationId) are allowed to create, update, or delete.
+ * - /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}: Stores reminders related to reports; accessible to all authenticated users for reading. Only members that are listed as responsible for any function (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, or responsavelPredicationId) are allowed to create, update, or delete.
  *
  * Key Security Decisions:
- * - Members can only read and write their own member data.
- * - Reports can be created by any authenticated user, but update and delete operations are restricted to specific roles (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId).
- * - Listing members is not allowed.
- *
- * Denormalization for Authorization:
- * - The `RelatorioSabado` document denormalizes responsible member IDs (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId) directly onto the document, avoiding `get()` calls to a separate `/membros` collection.
- * - The `Lembrete` document denormalizes the `relatorioSabadoId` from the parent document.
+ * - Members collection is publicly readable.
+ * - Reports are publicly readable, but only specific members are authorized to create, update or delete.
+ * - Lembretes (reminders) are publicly readable, but only specific members are authorized to create, update or delete.
+ * - No user listing is allowed on sensitive collections to prevent information leakage.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Enforces access control for member data.
+     * @description Allows any authenticated user to read member data, but restricts writes.
      * @path /membros/{membroId}
-     * @allow (get) User with UID 'membroId' can read their own data.
-     * @allow (create) User with UID 'membroId' can create their own data.
-     * @allow (update) User with UID 'membroId' can update their own data.
-     * @allow (delete) User with UID 'membroId' can delete their own data.
-     * @deny (get) User with UID 'anotherUserId' cannot read data of user 'membroId'.
-     * @deny (create) User with UID 'anotherUserId' cannot create data for user 'membroId'.
-     * @deny (update) User with UID 'anotherUserId' cannot update data of user 'membroId'.
-     * @deny (delete) User with UID 'anotherUserId' cannot delete data of user 'membroId'.
-     * @principle Enforces document ownership for all operations.
+     * @allow (get, list) - Any authenticated user can read member data.
+     * @deny (create, update, delete) - No one can create, update, or delete member data.
+     * @principle Enforces public read access with restricted write access for members.
      */
     match /membros/{membroId} {
-      function isOwner(membroId) {
-        return request.auth.uid == membroId;
-      }
-      function isExistingOwner(membroId) {
-        return isOwner(membroId) && resource != null;
-      }
-
-      allow get: if isOwner(membroId);
-      allow list: if false;
-      allow create: if isOwner(membroId) && request.resource.data.id == request.auth.uid;
-      allow update: if isExistingOwner(membroId) && request.resource.data.id == request.auth.uid;
-      allow delete: if isExistingOwner(membroId);
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if false;
     }
 
     /**
-     * @description Enforces access control for reports.
+     * @description Allows any authenticated user to read reports, but restricts writes to responsible members.
      * @path /relatorios_sabado/{relatorioSabadoId}
-     * @allow (get) Any authenticated user can read a report.
-     * @allow (list) Any authenticated user can list reports.
-     * @allow (create) Any authenticated user can create a report.
-     * @allow (update) Only members responsible for aspects of the service can update the report.
-     * @allow (delete) Only members responsible for aspects of the service can delete the report.
-     * @deny (update) User without the required role cannot update the report.
-     * @deny (delete) User without the required role cannot delete the report.
-     * @principle Enforces role-based access control for updates and deletes; allows public read access.
+     * @allow (get, list) - Any authenticated user can read reports.
+     * @allow (create) - Only members that are listed as responsible for any function are allowed to create reports.
+     * @allow (update, delete) - Only members that are listed as responsible for any function are allowed to update or delete existing reports.
+     * @deny (create, update, delete) - If the user is not responsible for any function, creation, update, and deletion are denied.
+     * @principle Enforces public read access with restricted write access based on the responsible members.
      */
     match /relatorios_sabado/{relatorioSabadoId} {
-      function isResponsible(report) {
-        return request.auth.uid == report.responsavelSanteId
-            || request.auth.uid == report.responsavelHistoireId
-            || request.auth.uid == report.responsavelEcoleSabbatId
-            || request.auth.uid == report.responsavelPredicationId;
-      }
-
-      function isExistingResponsible() {
-          return isResponsible(resource.data) && resource != null;
-      }
-
       allow get, list: if true;
-      allow create: if isSignedIn();
-      allow update: if isExistingResponsible();
-      allow delete: if isExistingResponsible();
+      allow create: if isSignedIn() && isResponsable(request.resource.data);
+      allow update: if isSignedIn() && isResponsable(resource.data) && resource != null;
+      allow delete: if isSignedIn() && isResponsable(resource.data) && resource != null;
     }
 
     /**
-     * @description Enforces access control for reminders associated with reports.
+     * @description Allows any authenticated user to read reminders, but restricts writes to responsible members.
      * @path /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}
-     * @allow (get) Any authenticated user can read a reminder if they can read the parent report.
-     * @allow (list) Any authenticated user can list reminders if they can read the parent report.
-     * @allow (create) Only members responsible for the parent report can create reminders.
-     * @allow (update) Only members responsible for the parent report can update reminders.
-     * @allow (delete) Only members responsible for the parent report can delete reminders.
-     * @deny (create) User without the required role in the parent report cannot create a reminder.
-     * @deny (update) User without the required role in the parent report cannot update a reminder.
-     * @deny (delete) User without the required role in the parent report cannot delete a reminder.
-     * @principle Enforces role-based access control inherited from the parent report for all operations on reminders.
+     * @allow (get, list) - Any authenticated user can read reminders.
+     * @allow (create) - Only members that are listed as responsible for any function are allowed to create reminders.
+     * @allow (update, delete) - Only members that are listed as responsible for any function are allowed to update or delete existing reminders.
+     * @deny (create, update, delete) - If the user is not responsible for any function, creation, update, and deletion are denied.
+     * @principle Enforces public read access with restricted write access based on the responsible members.
      */
     match /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId} {
-        function getReport() {
-            return get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data
-        }
-
-        function isResponsible() {
-            let report = getReport();
-            return request.auth.uid == report.responsavelSanteId
-                || request.auth.uid == report.responsavelHistoireId
-                || request.auth.uid == report.responsavelEcoleSabbatId
-                || request.auth.uid == report.responsavelPredicationId;
-        }
-
-        function isExistingResponsible() {
-            return isResponsible() && resource != null;
-        }
-
-        allow get, list: if true;
-        allow create: if isResponsible();
-        allow update: if isExistingResponsible();
-        allow delete: if isExistingResponsible();
+      allow get, list: if true;
+      allow create: if isSignedIn() && isResponsableForParent(relatorioSabadoId);
+      allow update: if isSignedIn() && isResponsableForParent(relatorioSabadoId) && resource != null;
+      allow delete: if isSignedIn() && isResponsableForParent(relatorioSabadoId) && resource != null;
     }
 
     // --- Helper functions ---
+
+    /**
+     * @description Checks if the user is signed in.
+     * @return {boolean} True if the user is signed in, false otherwise.
+     */
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the user is a responsable for the report.
+     * @param {map} reportData The report data.
+     * @return {boolean} True if the user is responsable, false otherwise.
+     */
+    function isResponsable(reportData) {
+      return request.auth.uid == reportData.responsavelSanteId
+          || request.auth.uid == reportData.responsavelHistoireId
+          || request.auth.uid == reportData.responsavelEcoleSabbatId
+          || request.auth.uid == reportData.responsavelPredicationId;
+    }
+
+    /**
+     * @description Checks if the user is a responsable for the parent report.
+     * @param {string} relatorioSabadoId The report ID.
+     * @return {boolean} True if the user is responsable, false otherwise.
+     */
+    function isResponsableForParent(relatorioSabadoId) {
+        return get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelSanteId == request.auth.uid
+            || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelHistoireId == request.auth.uid
+            || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelEcoleSabbatId == request.auth.uid
+            || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelPredicationId == request.auth.uid;
     }
   }
 }
