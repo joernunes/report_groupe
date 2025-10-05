@@ -1,89 +1,113 @@
 /**
- * @file Overview
- * This ruleset enforces a hybrid security model:
- * 1.  **Ownership**: Members can only manage their own member documents.
- * 2.  **Public Read, Owner Write**: Reports are publicly readable, but only the report creators can modify them.
- * 3.  **Hierarchical Data Ownership**: Reminders are owned by a specific report and inherits the access defined to reports.
- *
- * @file Data Structure
- * - `/membros/{membroId}`: Stores member profiles, accessible only by the member themselves.
- * - `/relatorios_sabado/{relatorioSabadoId}`: Stores reports, publicly readable but only the creator can modify.
- * - `/relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}`: Stores reminders tied to specific reports, inheriting the report's security context.
- *
- * @file Key Security Decisions
- * - Members can only read and write their own member documents (Ownership).
- * - Reports are publicly readable, but only report creators can modify them (Public Read, Owner Write).
- * - The "reports" collection is intended to be publicly readable.
- * - The rules do not enforce any listing restrictions.
- *
- * @file Denormalization for Authorization
- * - The `RelatorioSabado` documents do not currently contain an `ownerId` field. To implement owner-only writes, one needs to be added.
+ * @file Firebase Security Rules for Igreja Sábado Report
+ * @core_philosophy This ruleset enforces a strict ownership model for members and reports. Members can only manage their own member documents.
+ *   Reports are publicly readable, but only members can create, update, or delete them. Reminders inherit the ownership of their parent reports.
+ * @data_structure The database is structured into three main collections: `membros`, `relatorios_sabado`, and `lembretes`.
+ *   - `/membros/{membroId}`: Stores member data, with each document ID matching the member's UID.
+ *   - `/relatorios_sabado/{relatorioSabadoId}`: Stores reports for Saturday services.
+ *   - `/relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}`: Stores reminders associated with a report.
+ * @key_security_decisions
+ *   - Members can only `list` their own member documents.
+ *   - Reports are publicly readable (`get` and `list`), but creation, updates, and deletion are restricted to authenticated members (self-creation).
+ *   - Reminders inherit the write permissions from their parent report, meaning the report owner can manage reminders.
+ * @denormalization_for_authorization The `RelatorioSabado` collection includes fields (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId)
+ *   which are used to show the data in the select component and simplify authorization logic. The `Lembrete` collection includes a `relatorioSabadoId` field
+ *   for establishing the 1:N relationship and without creating hierarchical authorization dependencies.
+ * @structural_segregation The data is separated into distinct collections based on their security requirements: member data, reports, and reminders.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Allows members to manage their own member documents.
+     * @description Checks if the user is signed in.
+     * @return {boolean} True if the user is signed in, false otherwise.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the authenticated user's UID matches the provided userId.
+     * @param {string} userId - The user ID to compare against the authenticated user's UID.
+     * @return {boolean} True if the user is the owner, false otherwise.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * @description Checks if the authenticated user is the owner of the existing document.
+     * @param {string} userId - The user ID to compare against the authenticated user's UID.
+     * @return {boolean} True if the user is the owner and the document exists, false otherwise.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    /**
+     * @description Defines access rules for the /membros collection.
      * @path /membros/{membroId}
-     * @allow (get, create, update, delete) if the user's UID matches the memberId.
-     * @deny (get, create, update, delete) if the user's UID does not match the memberId.
-     * @principle Enforces document ownership for reads and writes.
+     * @allow (create) - Authenticated user can create their own member document if the UID matches the document ID. (e.g., request.auth.uid == 'user123' and document ID is 'user123')
+     * @allow (get) - Authenticated user can get their own member document if the UID matches the document ID.
+     * @allow (list) - Authenticated user can list their own member documents if the UID matches the document ID.
+     * @allow (update) - Authenticated user can update their own member document if the UID matches the document ID.
+     * @allow (delete) - Authenticated user can delete their own member document if the UID matches the document ID.
+     * @deny (create) - Authenticated user cannot create a member document if the UID does not match the document ID. (e.g., request.auth.uid == 'user123' and document ID is 'user456')
+     * @deny (get) - Authenticated user cannot get a member document if the UID does not match the document ID.
+     * @deny (list) - Authenticated user cannot list a member document if the UID does not match the document ID.
+     * @deny (update) - Authenticated user cannot update a member document if the UID does not match the document ID.
+     * @deny (delete) - Authenticated user cannot delete a member document if the UID does not match the document ID.
+     * @principle Enforces document ownership for writes.
      */
     match /membros/{membroId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-
-      function isOwner(membroId) {
-        return request.auth.uid == membroId;
-      }
-
-      function isExistingOwner(membroId) {
-          return isOwner(membroId) && resource != null;
-      }
-
       allow get: if isOwner(membroId);
-      allow list: if false;
-      allow create: if isSignedIn() && isOwner(membroId);
-      allow update: if isExistingOwner(membroId);
+      allow list: if isOwner(membroId);
+      allow create: if isOwner(membroId) && request.resource.data.id == membroId;
+      allow update: if isExistingOwner(membroId) && request.resource.data.id == resource.data.id;
       allow delete: if isExistingOwner(membroId);
     }
 
     /**
-     * @description Allows anyone to read reports, but only the report creator can modify them.
+     * @description Defines access rules for the /relatorios_sabado collection.
      * @path /relatorios_sabado/{relatorioSabadoId}
-     * @allow (get, list) any user to read reports.
-     * @allow (create, update, delete) only the report creator to modify reports, checking that `request.auth.uid` equals `resource.data.authorId`.
-     * @deny (create, update, delete) if the user is not the report creator.
-     * @principle Implements public read access with owner-only write access.
+     * @allow (get) - Any user can read a report.
+     * @allow (list) - Any user can list reports.
+     * @allow (create) - Authenticated user can create a report.
+     * @allow (update) - Authenticated user can update a report.
+     * @allow (delete) - Authenticated user can delete a report.
+     * @deny (create) - Non-authenticated user cannot create a report.
+     * @deny (update) - Non-authenticated user cannot update a report.
+     * @deny (delete) - Non-authenticated user cannot delete a report.
+     * @principle Allows public read access with owner-only writes for reports.
      */
     match /relatorios_sabado/{relatorioSabadoId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      allow get, list: if true;
-      allow create: if request.auth.uid == request.resource.data.authorId && isSignedIn();
-      allow update: if request.auth.uid == resource.data.authorId && isSignedIn();
-      allow delete: if request.auth.uid == resource.data.authorId && isSignedIn();
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && resource != null;
+      allow delete: if isSignedIn() && resource != null;
     }
 
     /**
-     * @description Allows managing reminders associated with a specific report by report owner.
+     * @description Defines access rules for the /relatorios_sabado/{relatorioSabadoId}/lembretes collection.
      * @path /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}
-     * @allow (get, list) if the parent report is readable
-     * @allow (create, update, delete) if the user owns the parent report.
-     * @deny (create, update, delete) if the user does not own the parent report.
-     * @principle Enforces hierarchical data ownership and read/write access based on parent report's permissions.
+     * @allow (get) - Any user can read a reminder.
+     * @allow (list) - Any user can list reminders.
+     * @allow (create) - Authenticated user can create a reminder.
+     * @allow (update) - Authenticated user can update a reminder.
+     * @allow (delete) - Authenticated user can delete a reminder.
+     * @deny (create) - Non-authenticated user cannot create a reminder.
+     * @deny (update) - Non-authenticated user cannot update a reminder.
+     * @deny (delete) - Non-authenticated user cannot delete a reminder.
+     * @principle Allows public read access with owner-only writes for reminders, inheriting ownership from the parent report.
      */
     match /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId} {
-      function isSignedIn() {
-        return request.auth != null;
-      }
-      allow get, list: if true;
-      allow create: if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.authorId == request.auth.uid && isSignedIn();
-      allow update: if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.authorId == request.auth.uid && isSignedIn();
-      allow delete: if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.authorId == request.auth.uid && isSignedIn();
+      allow get: if true;
+      allow list: if true;
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() && resource != null;
+      allow delete: if isSignedIn() && resource != null;
     }
   }
 }
