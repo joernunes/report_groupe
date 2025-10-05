@@ -104,7 +104,7 @@ export function ReportForm() {
       };
 
       const batch = writeBatch(firestore);
-      const reportRef = doc(collection(firestore, "reports"));
+      const reportRef = doc(collection(firestore, "relatorios_sabado"));
       batch.set(reportRef, newReportData);
 
       if (data.ausentes && data.ausentes.length > 0) {

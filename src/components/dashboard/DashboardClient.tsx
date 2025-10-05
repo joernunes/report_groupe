@@ -17,7 +17,7 @@ export function DashboardClient() {
   const reportsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(
-      collection(firestore, "reports"),
+      collection(firestore, "relatorios_sabado"),
       orderBy("createdAt", "desc"),
       limit(1)
     );

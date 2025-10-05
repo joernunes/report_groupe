@@ -12,7 +12,7 @@ export async function generateInsightsAction(): Promise<{
 }> {
   try {
     const { firestore } = initializeFirebase();
-    const reportsRef = collection(firestore, "reports");
+    const reportsRef = collection(firestore, "relatorios_sabado");
     const q = query(reportsRef, orderBy("createdAt", "desc"));
     const querySnapshot = await getDocs(q);
     

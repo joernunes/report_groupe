@@ -29,7 +29,7 @@ export function ReportsClient() {
 
   const reportsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
-    return query(collection(firestore, "reports"), orderBy("data", "desc"));
+    return query(collection(firestore, "relatorios_sabado"), orderBy("data", "desc"));
   }, [firestore]);
   const { data: reports, isLoading: isLoadingReports } = useCollection<Report>(reportsQuery);
   
@@ -42,7 +42,7 @@ export function ReportsClient() {
   const handleDelete = async (reportId: string) => {
     if (!firestore) return;
     try {
-        await deleteDoc(doc(firestore, "reports", reportId));
+        await deleteDoc(doc(firestore, "relatorios_sabado", reportId));
         toast({
             title: "Relatório removido!",
             description: "O relatório foi excluído com sucesso."

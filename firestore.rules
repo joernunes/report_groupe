@@ -1,98 +1,89 @@
 /**
  * @file Overview
- * This ruleset enforces a mixed security model.
+ * This ruleset enforces a hybrid security model:
+ * 1.  **Ownership**: Members can only manage their own member documents.
+ * 2.  **Public Read, Owner Write**: Reports are publicly readable, but only the report creators can modify them.
+ * 3.  **Hierarchical Data Ownership**: Reminders are owned by a specific report and inherits the access defined to reports.
  *
- * @dataStructure
- * - /membros/{membroId}: Stores church member data, accessible only to the member themselves.
- * - /relatorios_sabado/{relatorioSabadoId}: Stores reports for Saturday services, publicly readable but writable only by authorized users (the responsible members).
- * - /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}: Stores reminders for specific reports, only accessible by authorized members of the parent report.
+ * @file Data Structure
+ * - `/membros/{membroId}`: Stores member profiles, accessible only by the member themselves.
+ * - `/relatorios_sabado/{relatorioSabadoId}`: Stores reports, publicly readable but only the creator can modify.
+ * - `/relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}`: Stores reminders tied to specific reports, inheriting the report's security context.
  *
- * @keySecurityDecisions
- * - Members can only manage their own data in `/membros/{membroId}`.
- * - Reports in `/relatorios_sabado/{relatorioSabadoId}` are publicly readable.
- * - Writes to `/relatorios_sabado/{relatorioSabadoId}` are restricted to members who are responsible for that report (responsavelSanteId, responsavelHistoireId, responsavelEcoleSabbatId, responsavelPredicationId)
- * - All write operations (`create`, `update`, `delete`) require the document to exist to prevent accidental deletion or modification of non-existent data.
- * - Listing of reports is allowed for all users.
- * - Listing of members is restricted to the member themselves (owner-only).
+ * @file Key Security Decisions
+ * - Members can only read and write their own member documents (Ownership).
+ * - Reports are publicly readable, but only report creators can modify them (Public Read, Owner Write).
+ * - The "reports" collection is intended to be publicly readable.
+ * - The rules do not enforce any listing restrictions.
  *
- * @denormalizationForAuthorization
- * - The `RelatorioSabado` document includes the IDs of responsible members (`responsavelSanteId`, `responsavelHistoireId`, `responsavelEcoleSabbatId`, `responsavelPredicationId`) to avoid needing to read member documents during authorization checks.
- * - The `Lembrete` document includes the `relatorioSabadoId`, to establish parent-child relationship.
+ * @file Denormalization for Authorization
+ * - The `RelatorioSabado` documents do not currently contain an `ownerId` field. To implement owner-only writes, one needs to be added.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Allows a member to read and write their own profile data.
+     * @description Allows members to manage their own member documents.
      * @path /membros/{membroId}
-     * @allow (get, list, create, update, delete) if request.auth.uid == membroId
-     * @deny (get, list, create, update, delete) if request.auth.uid != membroId
-     * @principle Enforces document ownership for all operations on member data.
+     * @allow (get, create, update, delete) if the user's UID matches the memberId.
+     * @deny (get, create, update, delete) if the user's UID does not match the memberId.
+     * @principle Enforces document ownership for reads and writes.
      */
     match /membros/{membroId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
       function isOwner(membroId) {
-        return request.auth != null && request.auth.uid == membroId;
+        return request.auth.uid == membroId;
       }
 
       function isExistingOwner(membroId) {
-        return isOwner(membroId) && resource != null;
+          return isOwner(membroId) && resource != null;
       }
 
       allow get: if isOwner(membroId);
-      allow list: if isOwner(membroId);
-      allow create: if isOwner(membroId);
+      allow list: if false;
+      allow create: if isSignedIn() && isOwner(membroId);
       allow update: if isExistingOwner(membroId);
       allow delete: if isExistingOwner(membroId);
     }
 
     /**
-     * @description Allows anyone to read reports, but restricts creation, updates, and deletion to authorized users (responsible members).
+     * @description Allows anyone to read reports, but only the report creator can modify them.
      * @path /relatorios_sabado/{relatorioSabadoId}
-     * @allow (get, list) if true
-     * @allow (create) if request.auth.uid == request.resource.data.responsavelSanteId || request.auth.uid == request.resource.data.responsavelHistoireId || request.auth.uid == request.resource.data.responsavelEcoleSabbatId || request.auth.uid == request.resource.data.responsavelPredicationId;
-     * @allow (update, delete) if resource.data.responsavelSanteId == request.auth.uid || resource.data.responsavelHistoireId == request.auth.uid || resource.data.responsavelEcoleSabbatId == request.auth.uid || resource.data.responsavelPredicationId == request.auth.uid;
-     * @deny (create) if request.auth.uid != request.resource.data.responsavelSanteId && request.auth.uid != request.resource.data.responsavelHistoireId && request.auth.uid != request.resource.data.responsavelEcoleSabbatId && request.auth.uid != request.resource.data.responsavelPredicationId;
-     * @deny (update, delete) if resource.data.responsavelSanteId != request.auth.uid && resource.data.responsavelHistoireId != request.auth.uid && resource.data.responsavelEcoleSabbatId != request.auth.uid && resource.data.responsavelPredicationId != request.auth.uid;
-     * @principle Allows public read access but restricts write access to authorized users based on denormalized ownership fields.
+     * @allow (get, list) any user to read reports.
+     * @allow (create, update, delete) only the report creator to modify reports, checking that `request.auth.uid` equals `resource.data.authorId`.
+     * @deny (create, update, delete) if the user is not the report creator.
+     * @principle Implements public read access with owner-only write access.
      */
     match /relatorios_sabado/{relatorioSabadoId} {
-      function isAuthorizedReportEditor(report) {
-        return request.auth != null && (
-          request.auth.uid == report.responsavelSanteId ||
-          request.auth.uid == report.responsavelHistoireId ||
-          request.auth.uid == report.responsavelEcoleSabbatId ||
-          request.auth.uid == report.responsavelPredicationId
-        );
+      function isSignedIn() {
+        return request.auth != null;
       }
-
-      function isExistingAuthorizedReportEditor(report) {
-        return resource != null && isAuthorizedReportEditor(report);
-      }
-
       allow get, list: if true;
-      allow create: if isAuthorizedReportEditor(request.resource.data);
-      allow update: if isExistingAuthorizedReportEditor(resource.data);
-      allow delete: if isExistingAuthorizedReportEditor(resource.data);
+      allow create: if request.auth.uid == request.resource.data.authorId && isSignedIn();
+      allow update: if request.auth.uid == resource.data.authorId && isSignedIn();
+      allow delete: if request.auth.uid == resource.data.authorId && isSignedIn();
     }
 
     /**
-     * @description Allows authorized users of a report to manage its reminders.
+     * @description Allows managing reminders associated with a specific report by report owner.
      * @path /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId}
-     * @allow (get, list, create, update, delete) if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelSanteId == request.auth.uid || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelHistoireId == request.auth.uid || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelEcoleSabbatId == request.auth.uid || get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelPredicationId == request.auth.uid;
-     * @deny (get, list, create, update, delete) if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelSanteId != request.auth.uid && get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelHistoireId != request.auth.uid && get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelEcoleSabbatId != request.auth.uid && get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelPredicationId != request.auth.uid;
-     * @principle Enforces that only authorized users of a report can manage its reminders, retrieving parent data for access check.
+     * @allow (get, list) if the parent report is readable
+     * @allow (create, update, delete) if the user owns the parent report.
+     * @deny (create, update, delete) if the user does not own the parent report.
+     * @principle Enforces hierarchical data ownership and read/write access based on parent report's permissions.
      */
     match /relatorios_sabado/{relatorioSabadoId}/lembretes/{lembreteId} {
-        function isAuthorizedReportEditor(relatorioSabadoId) {
-          return request.auth != null && (
-            get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelSanteId == request.auth.uid ||
-            get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelHistoireId == request.auth.uid ||
-            get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelEcoleSabbatId == request.auth.uid ||
-            get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.responsavelPredicationId == request.auth.uid
-          );
-        }
-        allow get, list, create, update, delete: if isAuthorizedReportEditor(relatorioSabadoId);
+      function isSignedIn() {
+        return request.auth != null;
+      }
+      allow get, list: if true;
+      allow create: if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.authorId == request.auth.uid && isSignedIn();
+      allow update: if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.authorId == request.auth.uid && isSignedIn();
+      allow delete: if get(/databases/$(database)/documents/relatorios_sabado/$(relatorioSabadoId)).data.authorId == request.auth.uid && isSignedIn();
     }
   }
 }
