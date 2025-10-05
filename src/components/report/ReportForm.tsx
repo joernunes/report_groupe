@@ -1,6 +1,6 @@
+
 "use client";
 
-import { useMemo } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -40,7 +40,7 @@ import { PlusCircle, Trash2 } from "lucide-react";
 import type { Member, Report } from "@/types";
 import { useToast } from "@/hooks/use-toast";
 import { generatePdf } from "@/lib/pdf";
-import { useCollection, useFirestore } from "@/firebase";
+import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import { Skeleton } from "../ui/skeleton";
 
 const rappelSchema = z.object({
@@ -71,7 +71,7 @@ export function ReportForm() {
   const { toast } = useToast();
   const firestore = useFirestore();
 
-  const membersQuery = useMemo(() => {
+  const membersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, "membros"), orderBy("nome", "asc"));
   }, [firestore]);
@@ -94,7 +94,7 @@ export function ReportForm() {
   });
 
   const onSubmit = async (data: ReportFormValues) => {
-    if (!members) return;
+    if (!members || !firestore) return;
     try {
       const now = Timestamp.now();
       const newReportData: Omit<Report, "id"> = {
@@ -380,7 +380,7 @@ export function ReportForm() {
                                         <Textarea placeholder="Detalhes do lembrete" {...field} />
                                     </FormControl>
                                     <FormMessage />
-                                </FormItem>
+                                 </FormItem>
                             )}
                         />
                     </div>

@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { PlusCircle } from "lucide-react";
 import { collection, query, orderBy } from "firebase/firestore";
 
@@ -10,12 +11,12 @@ import { columns } from "@/components/members/columns";
 import { MemberDialog } from "@/components/members/MemberDialog";
 import type { Member } from "@/types";
 import { useToast } from "@/hooks/use-toast";
-import { useCollection, useFirestore } from "@/firebase";
+import { useCollection, useFirestore, useMemoFirebase } from "@/firebase";
 import { Skeleton } from "../ui/skeleton";
 
 export function MembersClient() {
   const firestore = useFirestore();
-  const membersQuery = useMemo(() => {
+  const membersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, "membros"), orderBy("nome", "asc"));
   }, [firestore]);

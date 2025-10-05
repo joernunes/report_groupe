@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Download, Trash2, Users, UserPlus } from "lucide-react";
@@ -18,7 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { doc, deleteDoc, collection, query, orderBy } from 'firebase/firestore';
-import { useFirestore, useCollection } from '@/firebase';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '../ui/skeleton';
 
@@ -26,19 +27,20 @@ export function ReportsClient() {
   const { toast } = useToast();
   const firestore = useFirestore();
 
-  const reportsQuery = useMemo(() => {
+  const reportsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, "reports"), orderBy("data", "desc"));
   }, [firestore]);
   const { data: reports, isLoading: isLoadingReports } = useCollection<Report>(reportsQuery);
   
-  const membersQuery = useMemo(() => {
+  const membersQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, "membros"), orderBy("nome", "asc"));
   }, [firestore]);
   const { data: members, isLoading: isLoadingMembers } = useCollection<Member>(membersQuery);
 
   const handleDelete = async (reportId: string) => {
+    if (!firestore) return;
     try {
         await deleteDoc(doc(firestore, "reports", reportId));
         toast({

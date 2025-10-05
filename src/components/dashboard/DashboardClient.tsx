@@ -1,8 +1,9 @@
+
 "use client";
 
 import { useMemo } from "react";
 import { collection, query, orderBy, limit } from "firebase/firestore";
-import { useFirestore, useCollection } from "@/firebase";
+import { useFirestore, useCollection, useMemoFirebase } from "@/firebase";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Users, UserPlus, Presentation, FileText } from "lucide-react";
 import { InsightsGenerator } from "@/components/dashboard/InsightsGenerator";
@@ -13,7 +14,7 @@ import Link from "next/link";
 export function DashboardClient() {
   const firestore = useFirestore();
 
-  const reportsQuery = useMemo(() => {
+  const reportsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(
       collection(firestore, "reports"),
