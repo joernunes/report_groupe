@@ -21,7 +21,7 @@ export default function DashboardLayout({
   return (
     <AuthGuard>
       <SidebarProvider>
-        <Sidebar>
+        <Sidebar side="right">
           <SidebarHeader className="p-4">
             <div className="flex items-center gap-2">
               <Button variant="ghost" size="icon" className="h-9 w-9">
