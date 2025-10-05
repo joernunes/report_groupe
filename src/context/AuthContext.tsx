@@ -1,9 +1,10 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import React, { createContext, useEffect, useState, ReactNode } from "react";
 import { onAuthStateChanged, User } from "firebase/auth";
 import { auth } from "@/lib/firebase-config";
 import { Skeleton } from "@/components/ui/skeleton";
+import { usePathname, useRouter } from "next/navigation";
 
 interface AuthContextType {
   user: User | null;
@@ -35,24 +36,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 };
 
-export const useAuth = () => useContext(AuthContext);
-
 export const AuthGuard = ({ children }: { children: ReactNode }) => {
-  const { user, loading } = useAuth();
-  const [isAuth, setIsAuth] = useState(false);
-  
-  useEffect(() => {
-    if (!loading) {
-      if(user) {
-        setIsAuth(true);
-      } else {
-        // Using window.location.replace to prevent flashing of content
-        window.location.replace('/login');
-      }
-    }
-  }, [user, loading]);
+  const { user, loading } = React.useContext(AuthContext);
+  const router = useRouter();
+  const pathname = usePathname();
 
-  if (loading || !isAuth) {
+  useEffect(() => {
+    if (!loading && !user && pathname !== '/login') {
+      router.replace('/login');
+    }
+  }, [user, loading, router, pathname]);
+
+  if (loading || (!user && pathname !== '/login')) {
     return (
       <div className="flex h-screen w-full items-center justify-center">
         <div className="w-64 space-y-4">
@@ -66,3 +61,5 @@ export const AuthGuard = ({ children }: { children: ReactNode }) => {
 
   return <>{children}</>;
 };
+
+export default AuthContext;
