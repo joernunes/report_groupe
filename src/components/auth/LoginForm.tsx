@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -17,7 +17,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useAuth, useFirebase } from "@/firebase";
+import { useAuth } from "@/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertCircle } from "lucide-react";
@@ -30,7 +30,7 @@ const formSchema = z.object({
 export function LoginForm() {
   const router = useRouter();
   const { toast } = useToast();
-  const { auth } = useFirebase();
+  const auth = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -46,15 +46,32 @@ export function LoginForm() {
     setLoading(true);
     setError(null);
     try {
+      // First, try to sign in
       await signInWithEmailAndPassword(auth, values.email, values.password);
       toast({
         title: "Login bem-sucedido!",
         description: "Redirecionando para o painel...",
       });
       router.push("/dashboard");
-    } catch (e: any) {
-      setError("Email ou senha inválidos. Por favor, tente novamente.");
-      console.error(e);
+    } catch (signInError: any) {
+      // If user not found, create a new user
+      if (signInError.code === 'auth/user-not-found' || signInError.code === 'auth/invalid-credential') {
+        try {
+          await createUserWithEmailAndPassword(auth, values.email, values.password);
+          toast({
+            title: "Conta criada com sucesso!",
+            description: "Redirecionando para o painel...",
+          });
+          router.push("/dashboard");
+        } catch (signUpError: any) {
+          setError("Falha ao criar a conta. Por favor, tente novamente.");
+          console.error("Sign up error:", signUpError);
+        }
+      } else {
+        // Handle other sign-in errors
+        setError("Email ou senha inválidos. Por favor, tente novamente.");
+        console.error("Sign in error:", signInError);
+      }
     } finally {
       setLoading(false);
     }
@@ -97,7 +114,7 @@ export function LoginForm() {
           )}
         />
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? "Entrando..." : "Entrar"}
+          {loading ? "Entrando..." : "Entrar / Criar Conta"}
         </Button>
       </form>
     </Form>
