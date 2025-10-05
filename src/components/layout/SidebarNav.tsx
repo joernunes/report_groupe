@@ -7,8 +7,8 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
 } from "@/components/ui/sidebar";
-import { LayoutDashboard, Users, FilePlus2, Files, Church } from "lucide-react";
-import { useAuth } from "@/hooks/use-auth";
+import { LayoutDashboard, Users, FilePlus2, Files } from "lucide-react";
+import { useUser } from "@/firebase";
 
 const navItems = [
   { href: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
@@ -19,7 +19,7 @@ const navItems = [
 
 export function SidebarNav() {
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user } = useUser();
 
   if (!user) return null;
 

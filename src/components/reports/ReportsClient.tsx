@@ -18,7 +18,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { doc, deleteDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase-config';
+import { useFirestore } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
 
 interface ReportsClientProps {
@@ -29,10 +29,11 @@ interface ReportsClientProps {
 export function ReportsClient({ initialData, members }: ReportsClientProps) {
   const [reports, setReports] = useState(initialData);
   const { toast } = useToast();
+  const firestore = useFirestore();
 
   const handleDelete = async (reportId: string) => {
     try {
-        await deleteDoc(doc(db, "reports", reportId));
+        await deleteDoc(doc(firestore, "reports", reportId));
         setReports(prev => prev.filter(r => r.id !== reportId));
         toast({
             title: "Relatório removido!",

@@ -15,7 +15,6 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import type { Member } from "@/types";
-import { deleteMemberAction, updateMemberAction } from "@/actions/members";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog,
@@ -28,25 +27,29 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { useFirestore } from "@/firebase";
+import { doc, updateDoc, deleteDoc } from "firebase/firestore";
 
 interface ColumnsProps {
     onEdit: (member: Member) => void;
-    onUpdate: (member: Member) => void;
+    onUpdate: (member: Member, action: 'update' | 'delete') => void;
 }
 
 export const columns = ({ onEdit, onUpdate }: ColumnsProps): ColumnDef<Member>[] => {
   const { toast } = useToast();
+  const firestore = useFirestore();
 
   const handleStatusChange = async (member: Member, checked: boolean) => {
     const updatedMember = { ...member, statusPresenca: checked };
-    const result = await updateMemberAction(updatedMember);
-    if(result.success && result.data){
-      onUpdate(result.data);
+    try {
+      const memberRef = doc(firestore, "membros", member.id);
+      await updateDoc(memberRef, { statusPresenca: checked });
+      onUpdate(updatedMember, 'update');
       toast({
         title: "Status atualizado!",
         description: `${member.nome} está agora ${checked ? 'presente' : 'ausente'}.`
       })
-    } else {
+    } catch (e) {
       toast({
         title: "Erro",
         description: "Não foi possível atualizar o status.",
@@ -56,14 +59,15 @@ export const columns = ({ onEdit, onUpdate }: ColumnsProps): ColumnDef<Member>[]
   };
   
   const handleDelete = async (member: Member) => {
-    const result = await deleteMemberAction(member.id);
-    if(result.success){
-        onUpdate(member); // Will trigger a re-render by filtering out
+    try {
+        const memberRef = doc(firestore, "membros", member.id);
+        await deleteDoc(memberRef);
+        onUpdate(member, 'delete');
         toast({
             title: "Membro removido",
             description: `${member.nome} foi removido com sucesso.`
         })
-    } else {
+    } catch(e) {
         toast({
             title: "Erro",
             description: "Não foi possível remover o membro.",

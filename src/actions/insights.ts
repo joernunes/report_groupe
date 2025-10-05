@@ -1,7 +1,7 @@
 "use server";
 
 import { generateInsights } from "@/ai/flows/generate-insights-from-report-data";
-import { db } from "@/lib/firebase-config";
+import { initializeFirebase } from "@/firebase";
 import type { Report } from "@/types";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
 
@@ -11,7 +11,8 @@ export async function generateInsightsAction(): Promise<{
   error?: string;
 }> {
   try {
-    const reportsRef = collection(db, "reports");
+    const { firestore } = initializeFirebase();
+    const reportsRef = collection(firestore, "reports");
     const q = query(reportsRef, orderBy("createdAt", "desc"));
     const querySnapshot = await getDocs(q);
     

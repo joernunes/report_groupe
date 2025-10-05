@@ -4,12 +4,13 @@ import { Users, UserPlus, Presentation, FileText } from "lucide-react";
 import Link from "next/link";
 import { InsightsGenerator } from "@/components/dashboard/InsightsGenerator";
 import { collection, getDocs, limit, orderBy, query } from "firebase/firestore";
-import { db } from "@/lib/firebase-config";
+import { initializeFirebase } from "@/firebase";
 import type { Report } from "@/types";
 
 async function getLatestReportStats() {
     try {
-        const reportsRef = collection(db, "reports");
+        const { firestore } = initializeFirebase();
+        const reportsRef = collection(firestore, "reports");
         const q = query(reportsRef, orderBy("createdAt", "desc"), limit(1));
         const querySnapshot = await getDocs(q);
 

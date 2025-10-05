@@ -1,10 +1,11 @@
 import { ReportForm } from "@/components/report/ReportForm";
 import { collection, getDocs, orderBy, query } from "firebase/firestore";
-import { db } from "@/lib/firebase-config";
+import { initializeFirebase } from "@/firebase";
 import type { Member } from "@/types";
 
 async function getMembers(): Promise<Member[]> {
-  const membersCol = collection(db, "membros");
+  const { firestore } = initializeFirebase();
+  const membersCol = collection(firestore, "membros");
   const q = query(membersCol, orderBy("nome", "asc"));
   const memberSnapshot = await getDocs(q);
   return memberSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Member));

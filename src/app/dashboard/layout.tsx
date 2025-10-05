@@ -7,7 +7,7 @@ import {
   SidebarTrigger,
   SidebarInset,
 } from "@/components/ui/sidebar";
-import { AuthGuard } from "@/context/AuthContext";
+import { AuthGuard } from "@/components/auth/AuthGuard";
 import { SidebarNav } from "@/components/layout/SidebarNav";
 import { UserNav } from "@/components/layout/UserNav";
 import { Church } from "lucide-react";

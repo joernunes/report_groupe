@@ -4,6 +4,13 @@ import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
+import {
+  addDoc,
+  collection,
+  Timestamp,
+  writeBatch,
+  doc,
+} from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,10 +35,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { PlusCircle, Trash2 } from "lucide-react";
-import type { Member } from "@/types";
+import type { Member, Report } from "@/types";
 import { useToast } from "@/hooks/use-toast";
-import { createReportAction } from "@/actions/reports";
 import { generatePdf } from "@/lib/pdf";
+import { useFirestore } from "@/firebase";
 
 const rappelSchema = z.object({
   rappelNome: z.string().min(1, "O nome do lembrete é obrigatório."),
@@ -55,10 +62,12 @@ const reportFormSchema = z.object({
 });
 
 type ReportFormValues = z.infer<typeof reportFormSchema>;
+type ReportInput = Omit<Report, "id" | "data" | "createdAt">;
 
 export function ReportForm({ members }: { members: Member[] }) {
   const router = useRouter();
   const { toast } = useToast();
+  const firestore = useFirestore();
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: {
@@ -76,17 +85,35 @@ export function ReportForm({ members }: { members: Member[] }) {
 
   const onSubmit = async (data: ReportFormValues) => {
     try {
-      const result = await createReportAction(data);
-      if (result.success && result.data) {
-        toast({
-          title: "Relatório salvo!",
-          description: "Gerando PDF do seu relatório.",
+      const now = Timestamp.now();
+      const newReportData: Omit<Report, "id"> = {
+        ...data,
+        data: now,
+        createdAt: now,
+      };
+
+      const batch = writeBatch(firestore);
+      const reportRef = doc(collection(firestore, "reports"));
+      batch.set(reportRef, newReportData);
+
+      if (data.ausentes && data.ausentes.length > 0) {
+        data.ausentes.forEach((memberId) => {
+          const memberRef = doc(firestore, "membros", memberId);
+          batch.update(memberRef, { statusPresenca: false });
         });
-        generatePdf(result.data, members);
-        router.push("/dashboard/reports");
-      } else {
-        throw new Error(result.error || "Failed to save report");
       }
+
+      await batch.commit();
+
+      const finalReport = { id: reportRef.id, ...newReportData };
+
+      toast({
+        title: "Relatório salvo!",
+        description: "Gerando PDF do seu relatório.",
+      });
+
+      generatePdf(finalReport, members);
+      router.push("/dashboard/reports");
     } catch (error: any) {
       toast({
         title: "Erro ao salvar",

@@ -20,13 +20,13 @@ export function MembersClient({ initialData }: MembersClientProps) {
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const { toast } = useToast();
 
-  const refreshMembers = (updatedMember: Member, action: 'add' | 'update' | 'delete') => {
+  const refreshMembers = (member: Member, action: 'add' | 'update' | 'delete') => {
     if (action === 'add') {
-      setMembers(prev => [...prev, updatedMember].sort((a,b) => a.nome.localeCompare(b.nome)));
+      setMembers(prev => [...prev, member].sort((a,b) => a.nome.localeCompare(b.nome)));
     } else if (action === 'update') {
-      setMembers(prev => prev.map(m => m.id === updatedMember.id ? updatedMember : m).sort((a,b) => a.nome.localeCompare(b.nome)));
+      setMembers(prev => prev.map(m => m.id === member.id ? member : m).sort((a,b) => a.nome.localeCompare(b.nome)));
     } else if (action === 'delete') {
-      setMembers(prev => prev.filter(m => m.id !== updatedMember.id));
+      setMembers(prev => prev.filter(m => m.id !== member.id));
     }
   };
   
@@ -49,7 +49,7 @@ export function MembersClient({ initialData }: MembersClientProps) {
         </Button>
       </div>
       <DataTable 
-        columns={columns({ onEdit: handleEdit, onUpdate: (m) => refreshMembers(m, 'update') })} 
+        columns={columns({ onEdit: handleEdit, onUpdate: refreshMembers })} 
         data={members} 
       />
       <MemberDialog

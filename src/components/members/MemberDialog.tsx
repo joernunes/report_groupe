@@ -24,7 +24,9 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import type { Member } from "@/types";
-import { addMemberAction, updateMemberAction } from "@/actions/members";
+import { addDoc, collection, doc, updateDoc } from "firebase/firestore";
+import { useFirestore } from "@/firebase";
+import { revalidatePath } from "next/cache";
 
 const formSchema = z.object({
   nome: z.string().min(2, { message: "O nome é obrigatório." }),
@@ -40,6 +42,7 @@ interface MemberDialogProps {
 
 export function MemberDialog({ isOpen, setIsOpen, member, onSuccess }: MemberDialogProps) {
   const [loading, setLoading] = useState(false);
+  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -68,17 +71,14 @@ export function MemberDialog({ isOpen, setIsOpen, member, onSuccess }: MemberDia
     try {
       if (member) {
         // Update
-        const updatedMemberData = { ...member, ...values };
-        const result = await updateMemberAction(updatedMemberData);
-        if(result.success && result.data){
-            onSuccess(result.data, 'update');
-        }
+        const memberRef = doc(firestore, "membros", member.id);
+        await updateDoc(memberRef, values);
+        onSuccess({ ...member, ...values }, 'update');
       } else {
         // Add
-        const result = await addMemberAction(values);
-        if(result.success && result.data){
-            onSuccess(result.data, 'add');
-        }
+        const newMemberData = { ...values, statusPresenca: true };
+        const docRef = await addDoc(collection(firestore, "membros"), newMemberData);
+        onSuccess({ id: docRef.id, ...newMemberData }, 'add');
       }
       setIsOpen(false);
     } catch (error) {
