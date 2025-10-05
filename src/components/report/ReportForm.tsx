@@ -1,15 +1,17 @@
 "use client";
 
+import { useMemo } from "react";
 import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useRouter } from "next/navigation";
 import {
-  addDoc,
   collection,
   Timestamp,
   writeBatch,
   doc,
+  query,
+  orderBy
 } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
@@ -38,7 +40,8 @@ import { PlusCircle, Trash2 } from "lucide-react";
 import type { Member, Report } from "@/types";
 import { useToast } from "@/hooks/use-toast";
 import { generatePdf } from "@/lib/pdf";
-import { useFirestore } from "@/firebase";
+import { useCollection, useFirestore } from "@/firebase";
+import { Skeleton } from "../ui/skeleton";
 
 const rappelSchema = z.object({
   rappelNome: z.string().min(1, "O nome do lembrete é obrigatório."),
@@ -62,12 +65,19 @@ const reportFormSchema = z.object({
 });
 
 type ReportFormValues = z.infer<typeof reportFormSchema>;
-type ReportInput = Omit<Report, "id" | "data" | "createdAt">;
 
-export function ReportForm({ members }: { members: Member[] }) {
+export function ReportForm() {
   const router = useRouter();
   const { toast } = useToast();
   const firestore = useFirestore();
+
+  const membersQuery = useMemo(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, "membros"), orderBy("nome", "asc"));
+  }, [firestore]);
+  
+  const { data: members, isLoading: isLoadingMembers } = useCollection<Member>(membersQuery);
+
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: {
@@ -84,6 +94,7 @@ export function ReportForm({ members }: { members: Member[] }) {
   });
 
   const onSubmit = async (data: ReportFormValues) => {
+    if (!members) return;
     try {
       const now = Timestamp.now();
       const newReportData: Omit<Report, "id"> = {
@@ -102,6 +113,12 @@ export function ReportForm({ members }: { members: Member[] }) {
           batch.update(memberRef, { statusPresenca: false });
         });
       }
+      
+      const presentMembers = members.filter(m => !data.ausentes?.includes(m.id) && !m.statusPresenca);
+      presentMembers.forEach(member => {
+        const memberRef = doc(firestore, 'membros', member.id);
+        batch.update(memberRef, { statusPresenca: true });
+      });
 
       await batch.commit();
 
@@ -129,6 +146,17 @@ export function ReportForm({ members }: { members: Member[] }) {
     { name: "ecoleDuSabbatResponsavel", label: "École du Sabbat" },
     { name: "predicationResponsavel", label: "Prédication" },
   ] as const;
+
+  if (isLoadingMembers) {
+    return (
+        <div className="space-y-8">
+            <Skeleton className="h-64 w-full" />
+            <Skeleton className="h-48 w-full" />
+            <Skeleton className="h-72 w-full" />
+            <Skeleton className="h-64 w-full" />
+        </div>
+    )
+  }
 
   return (
     <Form {...form}>
@@ -203,7 +231,7 @@ export function ReportForm({ members }: { members: Member[] }) {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {members.map((member) => (
+                        {members?.map((member) => (
                           <SelectItem key={member.id} value={member.id}>
                             {member.nome}
                           </SelectItem>
@@ -229,7 +257,7 @@ export function ReportForm({ members }: { members: Member[] }) {
                 name="ausentes"
                 render={() => (
                     <FormItem className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                    {members.map((member) => (
+                    {members?.map((member) => (
                         <FormField
                         key={member.id}
                         control={form.control}

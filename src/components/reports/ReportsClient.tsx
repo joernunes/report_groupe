@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Download, Trash2, Users, UserPlus } from "lucide-react";
@@ -17,24 +17,30 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { doc, deleteDoc } from 'firebase/firestore';
-import { useFirestore } from '@/firebase';
+import { doc, deleteDoc, collection, query, orderBy } from 'firebase/firestore';
+import { useFirestore, useCollection } from '@/firebase';
 import { useToast } from '@/hooks/use-toast';
+import { Skeleton } from '../ui/skeleton';
 
-interface ReportsClientProps {
-  initialData: Report[];
-  members: Member[];
-}
-
-export function ReportsClient({ initialData, members }: ReportsClientProps) {
-  const [reports, setReports] = useState(initialData);
+export function ReportsClient() {
   const { toast } = useToast();
   const firestore = useFirestore();
+
+  const reportsQuery = useMemo(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, "reports"), orderBy("data", "desc"));
+  }, [firestore]);
+  const { data: reports, isLoading: isLoadingReports } = useCollection<Report>(reportsQuery);
+  
+  const membersQuery = useMemo(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, "membros"), orderBy("nome", "asc"));
+  }, [firestore]);
+  const { data: members, isLoading: isLoadingMembers } = useCollection<Member>(membersQuery);
 
   const handleDelete = async (reportId: string) => {
     try {
         await deleteDoc(doc(firestore, "reports", reportId));
-        setReports(prev => prev.filter(r => r.id !== reportId));
         toast({
             title: "Relatório removido!",
             description: "O relatório foi excluído com sucesso."
@@ -47,8 +53,18 @@ export function ReportsClient({ initialData, members }: ReportsClientProps) {
         })
     }
   };
+  
+  if (isLoadingReports || isLoadingMembers) {
+    return (
+        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            <Skeleton className="h-56" />
+            <Skeleton className="h-56" />
+            <Skeleton className="h-56" />
+        </div>
+    )
+  }
 
-  if (reports.length === 0) {
+  if (!reports || reports.length === 0) {
     return (
         <div className="flex flex-col items-center justify-center rounded-md border-2 border-dashed p-12 text-center">
             <h3 className="text-xl font-semibold">Nenhum relatório encontrado</h3>
@@ -80,7 +96,7 @@ export function ReportsClient({ initialData, members }: ReportsClientProps) {
             </div>
           </CardContent>
           <CardFooter className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => generatePdf(report, members)}>
+            <Button variant="outline" size="sm" onClick={() => generatePdf(report, members || [])}>
               <Download className="mr-2 h-4 w-4" />
               Baixar
             </Button>

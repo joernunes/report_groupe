@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { PlusCircle } from "lucide-react";
+import { collection, query, orderBy } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/members/data-table";
@@ -9,26 +10,20 @@ import { columns } from "@/components/members/columns";
 import { MemberDialog } from "@/components/members/MemberDialog";
 import type { Member } from "@/types";
 import { useToast } from "@/hooks/use-toast";
+import { useCollection, useFirestore } from "@/firebase";
+import { Skeleton } from "../ui/skeleton";
 
-interface MembersClientProps {
-  initialData: Member[];
-}
-
-export function MembersClient({ initialData }: MembersClientProps) {
-  const [members, setMembers] = useState<Member[]>(initialData);
+export function MembersClient() {
+  const firestore = useFirestore();
+  const membersQuery = useMemo(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, "membros"), orderBy("nome", "asc"));
+  }, [firestore]);
+  
+  const { data: members, isLoading, error } = useCollection<Member>(membersQuery);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const { toast } = useToast();
-
-  const refreshMembers = (member: Member, action: 'add' | 'update' | 'delete') => {
-    if (action === 'add') {
-      setMembers(prev => [...prev, member].sort((a,b) => a.nome.localeCompare(b.nome)));
-    } else if (action === 'update') {
-      setMembers(prev => prev.map(m => m.id === member.id ? member : m).sort((a,b) => a.nome.localeCompare(b.nome)));
-    } else if (action === 'delete') {
-      setMembers(prev => prev.filter(m => m.id !== member.id));
-    }
-  };
   
   const handleAdd = () => {
     setSelectedMember(null);
@@ -40,6 +35,28 @@ export function MembersClient({ initialData }: MembersClientProps) {
     setIsDialogOpen(true);
   };
 
+  const handleSuccess = (member: Member, action: 'add' | 'update') => {
+    toast({
+        title: `Membro ${action === 'add' ? 'adicionado' : 'atualizado'} com sucesso!`,
+    });
+    setIsDialogOpen(false);
+  }
+
+  if(isLoading) {
+    return (
+        <div className="space-y-4">
+            <div className="flex justify-end">
+                <Skeleton className="h-10 w-44" />
+            </div>
+            <Skeleton className="h-96" />
+        </div>
+    )
+  }
+
+  if (error) {
+    return <p className="text-destructive">Erro ao carregar membros. Tente novamente mais tarde.</p>
+  }
+
   return (
     <>
       <div className="flex justify-end">
@@ -49,19 +66,14 @@ export function MembersClient({ initialData }: MembersClientProps) {
         </Button>
       </div>
       <DataTable 
-        columns={columns({ onEdit: handleEdit, onUpdate: refreshMembers })} 
-        data={members} 
+        columns={columns({ onEdit: handleEdit })} 
+        data={members || []} 
       />
       <MemberDialog
         isOpen={isDialogOpen}
         setIsOpen={setIsDialogOpen}
         member={selectedMember}
-        onSuccess={(member, action) => {
-            refreshMembers(member, action);
-            toast({
-                title: `Membro ${action === 'add' ? 'adicionado' : 'atualizado'} com sucesso!`,
-            });
-        }}
+        onSuccess={handleSuccess}
       />
     </>
   );

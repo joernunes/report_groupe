@@ -26,7 +26,6 @@ import { Input } from "@/components/ui/input";
 import type { Member } from "@/types";
 import { addDoc, collection, doc, updateDoc } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
-import { revalidatePath } from "next/cache";
 
 const formSchema = z.object({
   nome: z.string().min(2, { message: "O nome é obrigatório." }),
@@ -53,12 +52,12 @@ export function MemberDialog({ isOpen, setIsOpen, member, onSuccess }: MemberDia
   });
 
   useEffect(() => {
-    if (member) {
+    if (isOpen && member) {
       form.reset({
         nome: member.nome,
         funcao: member.funcao,
       });
-    } else {
+    } else if (isOpen && !member) {
       form.reset({
         nome: "",
         funcao: "",
@@ -67,6 +66,7 @@ export function MemberDialog({ isOpen, setIsOpen, member, onSuccess }: MemberDia
   }, [member, form, isOpen]);
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!firestore) return;
     setLoading(true);
     try {
       if (member) {

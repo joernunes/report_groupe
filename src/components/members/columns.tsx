@@ -32,19 +32,16 @@ import { doc, updateDoc, deleteDoc } from "firebase/firestore";
 
 interface ColumnsProps {
     onEdit: (member: Member) => void;
-    onUpdate: (member: Member, action: 'update' | 'delete') => void;
 }
 
-export const columns = ({ onEdit, onUpdate }: ColumnsProps): ColumnDef<Member>[] => {
+export const columns = ({ onEdit }: ColumnsProps): ColumnDef<Member>[] => {
   const { toast } = useToast();
   const firestore = useFirestore();
 
   const handleStatusChange = async (member: Member, checked: boolean) => {
-    const updatedMember = { ...member, statusPresenca: checked };
     try {
       const memberRef = doc(firestore, "membros", member.id);
       await updateDoc(memberRef, { statusPresenca: checked });
-      onUpdate(updatedMember, 'update');
       toast({
         title: "Status atualizado!",
         description: `${member.nome} está agora ${checked ? 'presente' : 'ausente'}.`
@@ -62,7 +59,6 @@ export const columns = ({ onEdit, onUpdate }: ColumnsProps): ColumnDef<Member>[]
     try {
         const memberRef = doc(firestore, "membros", member.id);
         await deleteDoc(memberRef);
-        onUpdate(member, 'delete');
         toast({
             title: "Membro removido",
             description: `${member.nome} foi removido com sucesso.`
