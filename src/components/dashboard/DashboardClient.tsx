@@ -51,7 +51,7 @@ export function DashboardClient() {
     <Link href={href}>
       <StatCard {...props} />
     </Link>
-  )
+  );
 
   if (isLoading) {
     return (
