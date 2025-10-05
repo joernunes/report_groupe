@@ -10,6 +10,7 @@ import { InsightsGenerator } from "@/components/dashboard/InsightsGenerator";
 import type { Report } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import Link from "next/link";
+import { Card } from "@/components/ui/card";
 
 export function DashboardClient() {
   const firestore = useFirestore();
@@ -49,45 +50,55 @@ export function DashboardClient() {
   
   const StatLinkCard = ({ href, ...props }: React.ComponentProps<typeof StatCard> & { href: string }) => (
     <Link href={href}>
-      <StatCard {...props} />
+      <Card className="hover:border-primary/50 hover:shadow-md transition-all">
+        <StatCard {...props} />
+      </Card>
     </Link>
   );
 
+  const renderSkeletons = () => (
+    <>
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <Skeleton className="h-32 rounded-xl" />
+          <Skeleton className="h-32 rounded-xl" />
+          <Skeleton className="h-32 rounded-xl" />
+          <Skeleton className="h-32 rounded-xl" />
+      </div>
+      <Skeleton className="h-64 rounded-xl" />
+    </>
+  )
+
   if (isLoading) {
-    return (
-        <>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <Skeleton className="h-28" />
-                <Skeleton className="h-28" />
-                <Skeleton className="h-28" />
-                <Skeleton className="h-28" />
-            </div>
-            <InsightsGenerator />
-        </>
-    )
+    return renderSkeletons();
   }
 
   return (
     <>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total de Presentes"
-          value={stats.qtdPessoas}
-          icon={Users}
-          description={stats.latestReportDate}
-        />
-        <StatCard
-          title="Visitantes"
-          value={stats.qtdVisitantes}
-          icon={UserPlus}
-          description="Novos rostos na congregação"
-        />
-        <StatCard
-          title="Programas Realizados"
-          value={stats.programCount}
-          icon={Presentation}
-          description="No último sábado"
-        />
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <Card className="hover:border-primary/50 hover:shadow-md transition-all">
+          <StatCard
+            title="Total de Presentes"
+            value={stats.qtdPessoas}
+            icon={Users}
+            description={stats.latestReportDate}
+          />
+        </Card>
+        <Card className="hover:border-primary/50 hover:shadow-md transition-all">
+          <StatCard
+            title="Visitantes"
+            value={stats.qtdVisitantes}
+            icon={UserPlus}
+            description="Novos rostos na congregação"
+          />
+        </Card>
+        <Card className="hover:border-primary/50 hover:shadow-md transition-all">
+          <StatCard
+            title="Programas Realizados"
+            value={stats.programCount}
+            icon={Presentation}
+            description="No último sábado"
+          />
+        </Card>
         <StatLinkCard
           href="/dashboard/reports"
           title="Relatórios"

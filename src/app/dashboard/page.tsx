@@ -1,16 +1,18 @@
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
+import { WelcomeHeader } from "@/components/dashboard/WelcomeHeader";
 
 export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-8">
+      <WelcomeHeader />
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="font-headline text-3xl font-bold tracking-tight">
-            Dashboard
-          </h1>
+          <h2 className="font-headline text-2xl font-bold tracking-tight">
+            Visão Geral
+          </h2>
           <p className="text-muted-foreground">
             Visão geral dos relatórios da sua igreja.
           </p>
